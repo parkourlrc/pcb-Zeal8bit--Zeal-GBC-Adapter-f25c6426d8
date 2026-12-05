@@ -21,6 +21,9 @@ typedef struct {
     uint8_t yes;    /* -y, do not ask for confirmation */
 } gb_args_t;
 
+/* Parsed command line, global to save code and stack */
+extern gb_args_t gb_args;
+
 /**
  * @brief Parse the command line given to the program.
  *
@@ -29,7 +32,7 @@ typedef struct {
  *
  * @returns 0 on success, 1 on error, 2 if the help was asked.
  */
-uint8_t args_parse(gb_args_t* args, char* line);
+uint8_t args_parse(char* line);
 
 /**
  * @brief Print the command line usage.

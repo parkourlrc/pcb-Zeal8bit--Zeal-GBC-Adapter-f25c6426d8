@@ -49,31 +49,33 @@ static const gb_cart_type_t s_types[] = {
     { CART_TYPE_MBC5_RUMBLE_RAM_BATT, GB_MBC_5,    "MBC5+RUMBLE+RAM+BATTERY" },
 };
 
-static gb_cart_t s_cart;
 static char      s_name[16];
 static uint8_t   s_region = REGION_NONE;
+
+/* Description of the probed cartridge */
+gb_cart_t gb_cart;
 
 /**
  * @brief Map a 16KB region of the cartridge and return the virtual pointer.
  */
-static uint8_t* cart_map(uint8_t region)
+static void cart_map(uint8_t region)
 {
     uint32_t paddr;
 
     if (s_region == region) {
-        return (uint8_t*) GB_VIRT_ADDR;
+        return;
     }
 
     switch (region) {
-    case REGION_ROM_LO:
-        paddr = GB_PHYS_BASE;
-        break;
-    case REGION_ROM_HI:
-        paddr = GB_PHYS_BASE + 0x4000;
-        break;
-    default:
-        paddr = GB_PHYS_BASE + 0x8000;
-        break;
+        case REGION_ROM_LO:
+            paddr = GB_PHYS_BASE;
+            break;
+        case REGION_ROM_HI:
+            paddr = GB_PHYS_BASE + 0x4000;
+            break;
+        default:
+            paddr = GB_PHYS_BASE + 0x8000;
+            break;
     }
 
     if (map((void*) GB_VIRT_ADDR, paddr) != ERR_SUCCESS) {
@@ -82,125 +84,131 @@ static uint8_t* cart_map(uint8_t region)
     }
 
     s_region = region;
-    return (uint8_t*) GB_VIRT_ADDR;
 }
 
-uint8_t* cart_rom_lo(void)
+void cart_rom_lo(void)
 {
-    return cart_map(REGION_ROM_LO);
+    cart_map(REGION_ROM_LO);
 }
 
-uint8_t* cart_rom_hi(void)
+void cart_rom_hi(void)
 {
-    return cart_map(REGION_ROM_HI);
+    cart_map(REGION_ROM_HI);
 }
 
-uint8_t* cart_ram(void)
+void cart_ram(void)
 {
-    return cart_map(REGION_RAM);
+    cart_map(REGION_RAM);
 }
 
 void cart_ram_enable(void)
 {
     /* Writing 0x0A in the cartridge 0x0000-0x1fff region enables the save RAM */
-    cart_rom_lo()[0] = 0x0A;
+    cart_rom_lo();
+    GB_CART_MEM[0] = 0x0A;
 }
 
 void cart_ram_disable(void)
 {
-    cart_rom_lo()[0] = 0x00;
+    cart_rom_lo();
+    GB_CART_MEM[0] = 0x00;
 }
 
 void cart_mbc1_bank_msb(uint8_t bits)
 {
-    cart_rom_hi()[0] = (uint8_t) (bits & 0x03);
+    cart_rom_hi();
+    GB_CART_MEM[0] = (uint8_t) (bits & 0x03);
 }
 
 void cart_mbc1_mode0(void)
 {
     /* Cartridge 0x6000-0x7fff: mode 0, ROM banking only */
-    cart_rom_hi()[0x2000] = 0;
+    cart_rom_hi();
+    GB_CART_MEM[0x2000] = 0;
 }
 
 void cart_mbc1_mode1(void)
 {
     /* Cartridge 0x6000-0x7fff: mode 1, RAM banking enabled */
-    cart_rom_hi()[0x2000] = 1;
+    cart_rom_hi();
+    GB_CART_MEM[0x2000] = 1;
 }
 
 void cart_quiesce(void)
 {
-    uint8_t* p = cart_rom_lo();
-
     /* Save RAM disabled, first ROM bank in the switchable area */
-    p[0] = 0x00;
-    p[0x2000] = 0x01;
+    cart_rom_lo();
+    GB_CART_MEM[0] = 0x00;
+    GB_CART_MEM[0x2000] = 0x01;
 
     /* RAM bank 0 / ROM bank MSBs cleared, then MBC1 back to mode 0 */
-    p = cart_rom_hi();
-    p[0] = 0x00;
-    p[0x2000] = 0x00;
+    cart_rom_hi();
+    GB_CART_MEM[0] = 0x00;
+    GB_CART_MEM[0x2000] = 0x00;
 }
 
 void cart_rom_bank_select(uint16_t bank)
 {
-    uint8_t* p;
+    switch (gb_cart.mbc) {
+        case GB_MBC_1:
+            /* Cartridge 0x2000-0x3fff: 5 LSBs of the ROM bank.
+             * Cartridge 0x4000-0x5fff: 2 MSBs of the ROM bank, only used by
+             * cartridges bigger than 512KB. */
+            cart_rom_lo();
+            GB_CART_MEM[0x2000] = (uint8_t) (bank & 0x1f);
+            cart_rom_hi();
+            GB_CART_MEM[0] = (uint8_t) (bank >> 5);
+            break;
 
-    switch (s_cart.mbc) {
-    case GB_MBC_1:
-        /* Cartridge 0x2000-0x3fff: 5 LSBs of the ROM bank.
-         * Cartridge 0x4000-0x5fff: 2 MSBs of the ROM bank, only used by
-         * cartridges bigger than 512KB. */
-        p = cart_rom_lo();
-        p[0x2000] = (uint8_t) (bank & 0x1f);
-        p = cart_rom_hi();
-        p[0] = (uint8_t) (bank >> 5);
-        break;
+        case GB_MBC_2:
+            /* Cartridge 0x2000-0x3fff, with A8 cleared: 4 bits ROM bank */
+            cart_rom_lo();
+            GB_CART_MEM[0x2000] = (uint8_t) (bank & 0x0f);
+            break;
 
-    case GB_MBC_2:
-        /* Cartridge 0x2000-0x3fff, with A8 cleared: 4 bits ROM bank */
-        cart_rom_lo()[0x2000] = (uint8_t) (bank & 0x0f);
-        break;
+        case GB_MBC_3:
+            /* Cartridge 0x2000-0x3fff: 7 bits ROM bank */
+            cart_rom_lo();
+            GB_CART_MEM[0x2000] = (uint8_t) (bank & 0x7f);
+            break;
 
-    case GB_MBC_3:
-        /* Cartridge 0x2000-0x3fff: 7 bits ROM bank */
-        cart_rom_lo()[0x2000] = (uint8_t) (bank & 0x7f);
-        break;
+        case GB_MBC_5:
+            /* Cartridge 0x2000-0x2fff: 8 LSBs, 0x3000-0x3fff: 9th bit */
+            cart_rom_lo();
+            GB_CART_MEM[0x2000] = (uint8_t) (bank & 0xff);
+            GB_CART_MEM[0x3000] = (uint8_t) ((bank >> 8) & 0x01);
+            break;
 
-    case GB_MBC_5:
-        /* Cartridge 0x2000-0x2fff: 8 LSBs, 0x3000-0x3fff: 9th bit */
-        p = cart_rom_lo();
-        p[0x2000] = (uint8_t) (bank & 0xff);
-        p[0x3000] = (uint8_t) ((bank >> 8) & 0x01);
-        break;
-
-    default:
-        /* No MBC, the cartridge is a single 32KB ROM */
-        break;
+        default:
+            /* No MBC, the cartridge is a single 32KB ROM */
+            break;
     }
 }
 
 void cart_ram_bank_select(uint8_t bank)
 {
-    switch (s_cart.mbc) {
-    case GB_MBC_1:
-        /* In mode 1, cartridge 0x4000-0x5fff selects the RAM bank */
-        cart_rom_hi()[0] = (uint8_t) (bank & 0x03);
-        break;
+    switch (gb_cart.mbc) {
+        case GB_MBC_1:
+            /* In mode 1, cartridge 0x4000-0x5fff selects the RAM bank */
+            cart_rom_hi();
+            GB_CART_MEM[0] = (uint8_t) (bank & 0x03);
+            break;
 
-    case GB_MBC_3:
-        /* Values 0x08-0x0c would select the RTC registers, never reached
-         * since cart_probe() clamps the RAM banks to 4 for this MBC. */
-        cart_rom_hi()[0] = (uint8_t) (bank & 0x03);
-        break;
+        case GB_MBC_3:
+            /* Values 0x08-0x0c would select the RTC registers, never reached
+             * since cart_probe() clamps the RAM banks to 4 for this MBC. */
+            cart_rom_hi();
+            GB_CART_MEM[0] = (uint8_t) (bank & 0x03);
+            break;
 
-    case GB_MBC_5:
-        cart_rom_hi()[0] = (uint8_t) (bank & 0x0f);
-        break;
+        case GB_MBC_5:
+            cart_rom_hi();
+            GB_CART_MEM[0] = (uint8_t) (bank & 0x0f);
+            break;
 
-    default:
-        /* No RAM bank selection */
-        break;
+        default:
+            /* No RAM bank selection */
+            break;
     }
 }
 
@@ -210,11 +218,11 @@ void cart_ram_bank_select(uint8_t bank)
 static uint8_t ram_banks_from_size(uint8_t size)
 {
     switch (size) {
-    case CART_RAM_SIZE_8KB:   return 1;
-    case CART_RAM_SIZE_32KB:  return 4;
-    case CART_RAM_SIZE_128KB: return 16;
-    case CART_RAM_SIZE_64KB:  return 8;
-    default:                  return 0;   /* No RAM */
+        case CART_RAM_SIZE_8KB:   return 1;
+        case CART_RAM_SIZE_32KB:  return 4;
+        case CART_RAM_SIZE_128KB: return 16;
+        case CART_RAM_SIZE_64KB:  return 8;
+        default:                  return 0;   /* No RAM */
     }
 }
 
@@ -229,10 +237,10 @@ static uint16_t rom_banks_from_size(uint8_t size)
     }
 
     switch (size) {
-    case CART_ROM_SIZE_1_1MB: return 72;
-    case CART_ROM_SIZE_1_2MB: return 80;
-    case CART_ROM_SIZE_1_5MB: return 96;
-    default:                  return 2;
+        case CART_ROM_SIZE_1_1MB: return 72;
+        case CART_ROM_SIZE_1_2MB: return 80;
+        case CART_ROM_SIZE_1_5MB: return 96;
+        default:                  return 2;
     }
 }
 
@@ -255,27 +263,22 @@ static const gb_cart_type_t* type_lookup(uint8_t code)
 static const char* type_unsupported_name(uint8_t code)
 {
     switch (code) {
-    case CART_TYPE_MMM01:
-    case CART_TYPE_MMM01_RAM:
-    case CART_TYPE_MMM01_RAM_BATT: return "MMM01";
-    case CART_TYPE_MBC6:           return "MBC6";
-    case CART_TYPE_MBC7:           return "MBC7";
-    case CART_TYPE_CAMERA:         return "POCKET CAMERA";
-    case CART_TYPE_TAMA5:          return "TAMA5";
-    case CART_TYPE_HUC3:           return "HuC3";
-    case CART_TYPE_HUC1:           return "HuC1";
-    default:    return 0;
+        case CART_TYPE_MMM01:
+        case CART_TYPE_MMM01_RAM:
+        case CART_TYPE_MMM01_RAM_BATT: return "MMM01";
+        case CART_TYPE_MBC6:           return "MBC6";
+        case CART_TYPE_MBC7:           return "MBC7";
+        case CART_TYPE_CAMERA:         return "POCKET CAMERA";
+        case CART_TYPE_TAMA5:          return "TAMA5";
+        case CART_TYPE_HUC3:           return "HuC3";
+        case CART_TYPE_HUC1:           return "HuC1";
+        default:    return 0;
     }
-}
-
-const gb_cart_t* cart_get(void)
-{
-    return &s_cart;
 }
 
 const char* cart_type_name(void)
 {
-    const gb_cart_type_t* type = type_lookup(s_cart.type);
+    const gb_cart_type_t* type = type_lookup(gb_cart.type);
 
     if (type) {
         return type->name;
@@ -288,38 +291,41 @@ const char* cart_type_name(void)
  */
 static void cart_rom_banks_clamp(void)
 {
-    switch (s_cart.mbc) {
-    case GB_MBC_2:
-        if (s_cart.rom_banks > 16) {
-            s_cart.rom_banks = 16;
-        }
-        break;
-    case GB_MBC_1:
-    case GB_MBC_3:
-        if (s_cart.rom_banks > 128) {
-            s_cart.rom_banks = 128;
-        }
-        break;
-    case GB_MBC_NONE:
-        if (s_cart.rom_banks > 2) {
-            s_cart.rom_banks = 2;
-        }
-        break;
-    default:
-        /* MBC5 addresses up to 512 banks, nothing to clamp */
-        break;
+    switch (gb_cart.mbc) {
+        case GB_MBC_2:
+            if (gb_cart.rom_banks > 16) {
+                gb_cart.rom_banks = 16;
+            }
+            break;
+        case GB_MBC_1:
+        case GB_MBC_3:
+            if (gb_cart.rom_banks > 128) {
+                gb_cart.rom_banks = 128;
+            }
+            break;
+        case GB_MBC_NONE:
+            /* No banking, only the 32KB of the cartridge are reachable */
+            if (gb_cart.rom_banks > 2) {
+                gb_cart.rom_banks = 2;
+            }
+            break;
+        default:
+            /* MBC5 addresses up to 512 banks, nothing to clamp */
+            break;
     }
 }
 
 uint8_t cart_probe(void)
 {
-    uint8_t* p = cart_rom_lo();
     const gb_cart_type_t* type;
     const char* unsupported;
+    uint8_t* p;
     uint8_t i;
 
-    s_cart.type = p[0x147];
-    type = type_lookup(s_cart.type);
+    cart_rom_lo();
+
+    gb_cart.type = GB_CART_MEM[0x147];
+    type = type_lookup(gb_cart.type);
 
     if (type == 0) {
         /* The cartridge may have been left in MBC1 banking mode 1 by another
@@ -328,13 +334,13 @@ uint8_t cart_probe(void)
          * the header we just read is not the real one. Force mode 0 and try
          * again, once. */
         cart_mbc1_mode0();
-        p = cart_rom_lo();
-        s_cart.type = p[0x147];
-        type = type_lookup(s_cart.type);
+        cart_rom_lo();
+        gb_cart.type = GB_CART_MEM[0x147];
+        type = type_lookup(gb_cart.type);
     }
 
     /* Game name, 15 characters at offset 0x134, not necessarily NUL terminated */
-    p += 0x134;
+    p = GB_CART_MEM + 0x134;
     for (i = 0; i < 15; i++) {
         uint8_t c = *p++;
         if (c == 0) {
@@ -347,80 +353,69 @@ uint8_t cart_probe(void)
     }
     s_name[i] = '\0';
 
-    s_cart.cgb  = p[0x143];
-    s_cart.ram_banks = 0;
-    s_cart.ram_bank_size = GB_RAM_BANK_SIZE;
+    gb_cart.cgb  = GB_CART_MEM[0x143];
+    gb_cart.ram_banks = 0;
+    gb_cart.ram_bank_size = GB_RAM_BANK_SIZE;
 
     if (type == 0) {
-        unsupported = type_unsupported_name(s_cart.type);
-        printf("Unsupported cartridge type 0x%x", s_cart.type);
+        unsupported = type_unsupported_name(gb_cart.type);
+        printf("Unsupported cartridge type 0x%x", gb_cart.type);
         if (unsupported) {
             printf(" (%s)", unsupported);
         }
         printf(", exiting...\n");
-        s_cart.mbc = GB_MBC_UNKNOWN;
+        gb_cart.mbc = GB_MBC_UNKNOWN;
         return 1;
     }
 
-    s_cart.mbc = type->mbc;
+    gb_cart.mbc = type->mbc;
 
-    if (s_cart.mbc == GB_MBC_2) {
+    if (gb_cart.mbc == GB_MBC_2) {
         /* MBC2 has 512 bytes of 4-bit RAM built in the mapper itself */
-        s_cart.ram_banks = 1;
-        s_cart.ram_bank_size = GB_MBC2_RAM_SIZE;
+        gb_cart.ram_banks = 1;
+        gb_cart.ram_bank_size = GB_MBC2_RAM_SIZE;
     } else {
-        s_cart.ram_banks = ram_banks_from_size(p[0x149]);
-        switch (s_cart.mbc) {
-        case GB_MBC_1:
-        case GB_MBC_3:
-            if (s_cart.ram_banks > 4) {
-                /* 2 bits of RAM bank, 32KB at most */
-                s_cart.ram_banks = 4;
-            }
-            break;
-        case GB_MBC_5:
-            if (s_cart.ram_banks > GB_RAM_BANKS_MAX) {
-                s_cart.ram_banks = GB_RAM_BANKS_MAX;
-            }
-            break;
-        default:
-            if (s_cart.ram_banks > 1) {
-                /* No MBC: the 8KB of RAM is always at cartridge 0xa000 */
-                s_cart.ram_banks = 1;
-            }
-            break;
+        gb_cart.ram_banks = ram_banks_from_size(GB_CART_MEM[0x149]);
+        switch (gb_cart.mbc) {
+            case GB_MBC_1:
+            case GB_MBC_3:
+                if (gb_cart.ram_banks > 4) {
+                    /* 2 bits of RAM bank, 32KB at most */
+                    gb_cart.ram_banks = 4;
+                }
+                break;
+            case GB_MBC_5:
+                if (gb_cart.ram_banks > GB_RAM_BANKS_MAX) {
+                    gb_cart.ram_banks = GB_RAM_BANKS_MAX;
+                }
+                break;
+            default:
+                if (gb_cart.ram_banks > 1) {
+                    /* No MBC: the 8KB of RAM is always at cartridge 0xa000 */
+                    gb_cart.ram_banks = 1;
+                }
+                break;
         }
     }
 
-    s_cart.rom_banks = rom_banks_from_size(p[0x148]);
-    if (s_cart.mbc == GB_MBC_2 && s_cart.rom_banks > 16) {
-        /* MBC2 addresses 16 ROM banks at most */
-        s_cart.rom_banks = 16;
-    }
-    if ((s_cart.mbc == GB_MBC_1 || s_cart.mbc == GB_MBC_3) && s_cart.rom_banks > 128) {
-        /* 7 bits of ROM bank, up to 2MB */
-        s_cart.rom_banks = 128;
-    }
-    if (s_cart.mbc == GB_MBC_NONE && s_cart.rom_banks > 2) {
-        /* No banking, only the 32KB of the cartridge are reachable */
-        s_cart.rom_banks = 2;
-    }
+    gb_cart.rom_banks = rom_banks_from_size(GB_CART_MEM[0x148]);
+    cart_rom_banks_clamp();
 
     return 0;
 }
 
 void cart_print_info(void)
 {
-    printf("%s%s\n", s_name, (s_cart.cgb & 0x80) ? " [CGB]" : "");
-    printf("Type: 0x%x %s\n", s_cart.type, cart_type_name());
+    printf("%s%s\n", s_name, (gb_cart.cgb & 0x80) ? " [CGB]" : "");
+    printf("Type: 0x%x %s\n", gb_cart.type, cart_type_name());
     printf("ROM: %u KB, %u banks\n",
-           (uint16_t) (s_cart.rom_banks * 16), s_cart.rom_banks);
-    if (s_cart.ram_banks == 0) {
+           (uint16_t) (gb_cart.rom_banks * 16), gb_cart.rom_banks);
+    if (gb_cart.ram_banks == 0) {
         printf("RAM: none\n");
-    } else if (s_cart.ram_bank_size == GB_MBC2_RAM_SIZE) {
+    } else if (gb_cart.ram_bank_size == GB_MBC2_RAM_SIZE) {
         printf("RAM: 512 B\n");
     } else {
         printf("RAM: %u KB, %u banks\n",
-               (uint16_t) (s_cart.ram_banks * 8), s_cart.ram_banks);
+               (uint16_t) (gb_cart.ram_banks * 8), gb_cart.ram_banks);
     }
 }

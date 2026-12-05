@@ -12,12 +12,9 @@
 
 #include "args.h"
 #include "gbcart.h"
-#include "gbsink.h"
+#include "gbstream.h"
 #include "gbdump.h"
 #include "gbrestore.h"
-
-static gb_args_t s_args;
-static gb_sink_t s_sink;
 
 int main(int argc, char** argv)
 {
@@ -28,7 +25,7 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    err = args_parse(&s_args, argv[0]);
+    err = args_parse(argv[0]);
     if (err == 2) {
         return 0;
     }
@@ -43,27 +40,27 @@ int main(int argc, char** argv)
 
     cart_print_info();
 
-    if (s_args.cmd == GB_CMD_INFO) {
+    if (gb_args.cmd == GB_CMD_INFO) {
         return 0;
     }
 
-    if (s_args.cmd == GB_CMD_RESTORE) {
-        err = restore_ram(s_args.in, s_args.yes);
+    if (gb_args.cmd == GB_CMD_RESTORE) {
+        err = restore_ram(gb_args.in, gb_args.yes);
         cart_quiesce();
         return err;
     }
 
-    if (sink_open(&s_sink, s_args.out, s_args.dev)) {
+    if (stream_open(gb_args.out, gb_args.dev)) {
         return 1;
     }
 
-    if (s_args.cmd == GB_CMD_ROM) {
-        err = dump_rom(&s_sink);
+    if (gb_args.cmd == GB_CMD_ROM) {
+        err = dump_rom();
     } else {
-        err = dump_ram(&s_sink);
+        err = dump_ram();
     }
 
-    sink_close(&s_sink);
+    stream_close();
 
     /* Leave the cartridge in a state where its header is readable again */
     cart_quiesce();

@@ -9,6 +9,9 @@
 
 #include "args.h"
 
+/* Parsed command line, global to save code and stack */
+gb_args_t gb_args;
+
 /**
  * @brief Isolate the next token of a space separated string, in place.
  *
@@ -56,37 +59,37 @@ void args_usage(void)
     printf("  -y            Do not ask for confirmation\n");
 }
 
-uint8_t args_parse(gb_args_t* args, char* line)
+uint8_t args_parse(char* line)
 {
     char*   cursor = line;
     char*   tok;
     uint8_t has_cmd = 0;
 
-    args->out = 0;
-    args->dev = 0;
-    args->in  = 0;
-    args->cmd = GB_CMD_INFO;
-    args->yes = 0;
+    gb_args.out = 0;
+    gb_args.dev = 0;
+    gb_args.in  = 0;
+    gb_args.cmd = GB_CMD_INFO;
+    gb_args.yes = 0;
 
     while ((tok = next_token(&cursor)) != 0) {
         if (tok[0] == '-') {
             if (strcmp(tok, "-o") == 0) {
-                args->out = next_token(&cursor);
-                if (args->out == 0) {
+                gb_args.out = next_token(&cursor);
+                if (gb_args.out == 0) {
                     return 1;
                 }
             } else if (strcmp(tok, "-d") == 0) {
-                args->dev = next_token(&cursor);
-                if (args->dev == 0) {
+                gb_args.dev = next_token(&cursor);
+                if (gb_args.dev == 0) {
                     return 1;
                 }
             } else if (strcmp(tok, "-i") == 0) {
-                args->in = next_token(&cursor);
-                if (args->in == 0) {
+                gb_args.in = next_token(&cursor);
+                if (gb_args.in == 0) {
                     return 1;
                 }
             } else if (strcmp(tok, "-y") == 0) {
-                args->yes = 1;
+                gb_args.yes = 1;
             } else if (strcmp(tok, "-h") == 0 || strcmp(tok, "--help") == 0) {
                 args_usage();
                 return 2;
@@ -104,13 +107,13 @@ uint8_t args_parse(gb_args_t* args, char* line)
         has_cmd = 1;
 
         if (strcmp(tok, "info") == 0) {
-            args->cmd = GB_CMD_INFO;
+            gb_args.cmd = GB_CMD_INFO;
         } else if (strcmp(tok, "rom") == 0) {
-            args->cmd = GB_CMD_ROM;
+            gb_args.cmd = GB_CMD_ROM;
         } else if (strcmp(tok, "ram") == 0) {
-            args->cmd = GB_CMD_RAM;
+            gb_args.cmd = GB_CMD_RAM;
         } else if (strcmp(tok, "restore") == 0) {
-            args->cmd = GB_CMD_RESTORE;
+            gb_args.cmd = GB_CMD_RESTORE;
         } else {
             printf("Unknown command %s\n", tok);
             return 1;
@@ -121,35 +124,35 @@ uint8_t args_parse(gb_args_t* args, char* line)
         return 1;
     }
 
-    switch (args->cmd) {
-    case GB_CMD_INFO:
-        if (args->out || args->dev || args->in) {
-            printf("The info command takes no option\n");
-            return 1;
-        }
-        break;
+    switch (gb_args.cmd) {
+        case GB_CMD_INFO:
+            if (gb_args.out || gb_args.dev || gb_args.in) {
+                printf("The info command takes no option\n");
+                return 1;
+            }
+            break;
 
-    case GB_CMD_RESTORE:
-        if (args->in == 0) {
-            printf("Give the save file to restore with -i <file>\n");
-            return 1;
-        }
-        if (args->out || args->dev) {
-            printf("The restore command only takes -i <file>\n");
-            return 1;
-        }
-        break;
+        case GB_CMD_RESTORE:
+            if (gb_args.in == 0) {
+                printf("Give the save file to restore with -i <file>\n");
+                return 1;
+            }
+            if (gb_args.out || gb_args.dev) {
+                printf("The restore command only takes -i <file>\n");
+                return 1;
+            }
+            break;
 
-    default:
-        if (args->in) {
-            printf("-i is only used by the restore command\n");
-            return 1;
-        }
-        if ((args->out == 0) == (args->dev == 0)) {
-            printf("Give either -o <file> or -d <device>\n");
-            return 1;
-        }
-        break;
+        default:
+            if (gb_args.in) {
+                printf("-i is only used by the restore command\n");
+                return 1;
+            }
+            if ((gb_args.out == 0) == (gb_args.dev == 0)) {
+                printf("Give either -o <file> or -d <device>\n");
+                return 1;
+            }
+            break;
     }
 
     return 0;

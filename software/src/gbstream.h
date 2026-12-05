@@ -10,44 +10,47 @@
 #include "zos_vfs.h"
 
 /* Never ask a driver to transfer more than this in one call */
-#define SINK_CHUNK_SIZE 8192
+#define STREAM_CHUNK_SIZE 8192
 
 typedef struct {
     zos_dev_t dev;
     uint8_t   serial;   /* 1 if the output is a serial device */
     uint16_t  attr;     /* Saved UART attributes, serial only */
-} gb_sink_t;
+} gb_stream_t;
+
+/* The only stream the program writes to, global to save code and stack */
+extern gb_stream_t gb_stream;
 
 /**
  * @brief Open the destination given on the command line.
  *
  * @returns 0 on success, 1 on error (an error message is printed).
  */
-uint8_t sink_open(gb_sink_t* sink, const char* file, const char* device);
+uint8_t stream_open(const char* file, const char* device);
 
 /**
  * @brief Open a file for writing, truncating it if it exists.
  */
-uint8_t sink_open_file(gb_sink_t* sink, const char* path);
+uint8_t stream_open_file(const char* path);
 
 /**
  * @brief Open a serial device to dump the cartridge to.
  */
-uint8_t sink_open_serial(gb_sink_t* sink, const char* path);
+uint8_t stream_open_serial(const char* path);
 
 /**
- * @brief Write a whole buffer to the sink.
+ * @brief Write a whole buffer to the stream.
  *
  * @returns 0 on success, 1 on error.
  */
-uint8_t sink_write(gb_sink_t* sink, const void* data, uint16_t size);
+uint8_t stream_write(const void* data, uint16_t size);
 
 /**
- * @brief Read one byte from the sink, serial devices only.
+ * @brief Read one byte from the stream, serial devices only.
  *
  * @returns 0 on success, 1 on error.
  */
-uint8_t sink_read_byte(gb_sink_t* sink, uint8_t* byte);
+uint8_t stream_read_byte(uint8_t* byte);
 
 /**
  * @brief Enable or disable the raw mode of the serial device.
@@ -57,9 +60,9 @@ uint8_t sink_read_byte(gb_sink_t* sink, uint8_t* byte);
  *
  * @returns 0 on success, 1 on error.
  */
-uint8_t sink_set_raw(gb_sink_t* sink, uint8_t enable);
+uint8_t stream_set_raw(uint8_t enable);
 
 /**
- * @brief Close the sink, restoring the serial attributes if needed.
+ * @brief Close the stream, restoring the serial attributes if needed.
  */
-void sink_close(gb_sink_t* sink);
+void stream_close(void);

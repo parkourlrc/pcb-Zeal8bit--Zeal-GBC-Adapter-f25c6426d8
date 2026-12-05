@@ -15,7 +15,7 @@ add_executable(gbdump
     src/main.c
     src/args.c
     src/gbcart.c
-    src/gbsink.c
+    src/gbstream.c
     src/gbdump.c
     src/gbrestore.c
 )

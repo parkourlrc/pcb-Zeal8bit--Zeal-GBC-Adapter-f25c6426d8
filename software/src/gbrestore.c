@@ -89,11 +89,10 @@ static uint8_t restore_confirm(void)
  *
  * @returns The number of banks that did not match.
  */
-static uint8_t restore_verify(zos_dev_t dev, const gb_cart_t* cart)
+static uint8_t restore_verify(zos_dev_t dev)
 {
     uint8_t* mem;
     uint8_t* card;
-    uint8_t* p;
     uint8_t  bank;
     uint8_t  errors = 0;
     uint8_t  mask;
@@ -102,29 +101,30 @@ static uint8_t restore_verify(zos_dev_t dev, const gb_cart_t* cart)
     uint16_t chunk;
 
     /* MBC2 only stores 4 bits per byte */
-    mask = (cart->ram_bank_size == GB_MBC2_RAM_SIZE) ? 0x0f : 0xff;
+    mask = (gb_cart.ram_bank_size == GB_MBC2_RAM_SIZE) ? 0x0f : 0xff;
 
     s_offset = 0;
     if (seek(dev, &s_offset, SEEK_SET) != ERR_SUCCESS) {
         printf("Cannot rewind the file\n");
-        return cart->ram_banks;
+        return gb_cart.ram_banks;
     }
 
-    for (bank = 0; bank < cart->ram_banks; bank++) {
+    for (bank = 0; bank < gb_cart.ram_banks; bank++) {
         cart_ram_bank_select(bank);
-        p = cart_ram();
-        for (offset = 0; offset < cart->ram_bank_size; offset += VERIFY_CHUNK_SIZE) {
-            chunk = (uint16_t) (cart->ram_bank_size - offset);
+        cart_ram();
+        card = GB_CART_MEM;
+        for (offset = 0; offset < gb_cart.ram_bank_size; offset += VERIFY_CHUNK_SIZE) {
+            chunk = (uint16_t) (gb_cart.ram_bank_size - offset);
             if (chunk > VERIFY_CHUNK_SIZE) {
                 chunk = VERIFY_CHUNK_SIZE;
             }
             if (file_read(dev, s_chunk, chunk)) {
                 printf("Cannot read the file back\n");
-                return cart->ram_banks;
+                return gb_cart.ram_banks;
             }
             /* Walk both buffers instead of adding the offset to every index */
             mem = s_chunk;
-            card = p + offset;
+            card = GB_CART_MEM + offset;
             for (i = 0; i < chunk; i++) {
                 if ((*mem & mask) != (*card & mask)) {
                     errors++;
@@ -141,21 +141,19 @@ static uint8_t restore_verify(zos_dev_t dev, const gb_cart_t* cart)
 
 uint8_t restore_ram(const char* path, uint8_t yes)
 {
-    const gb_cart_t* cart = cart_get();
     zos_dev_t dev;
     uint32_t expected;
     uint8_t  bank;
-    uint8_t* p;
     uint8_t  errors;
 
-    if (cart->ram_banks == 0) {
+    if (gb_cart.ram_banks == 0) {
         printf("No save RAM on this cartridge\n");
         return 1;
     }
 
     scratch_init();
 
-    expected = (uint32_t) cart->ram_banks * cart->ram_bank_size;
+    expected = (uint32_t) gb_cart.ram_banks * gb_cart.ram_bank_size;
 
     dev = open(path, O_RDONLY);
     if (dev < 0) {
@@ -191,24 +189,24 @@ uint8_t restore_ram(const char* path, uint8_t yes)
 
     cart_ram_enable();
 
-    if (cart->mbc == GB_MBC_1 && cart->ram_banks > 1) {
+    if (gb_cart.mbc == GB_MBC_1 && gb_cart.ram_banks > 1) {
         cart_mbc1_mode1();
     }
 
-    for (bank = 0; bank < cart->ram_banks; bank++) {
+    for (bank = 0; bank < gb_cart.ram_banks; bank++) {
         cart_ram_bank_select(bank);
-        p = cart_ram();
-        if (file_read(dev, p, cart->ram_bank_size)) {
+        cart_ram();
+        if (file_read(dev, GB_CART_MEM, gb_cart.ram_bank_size)) {
             printf("Error while writing bank %u\n", bank);
             cart_ram_disable();
             close(dev);
             return 1;
         }
-        printf("Bank %u/%u written\n", bank + 1, cart->ram_banks);
+        printf("Bank %u/%u written\n", bank + 1, gb_cart.ram_banks);
     }
 
     printf("Verifying...\n");
-    errors = restore_verify(dev, cart);
+    errors = restore_verify(dev);
 
     cart_ram_disable();
     close(dev);

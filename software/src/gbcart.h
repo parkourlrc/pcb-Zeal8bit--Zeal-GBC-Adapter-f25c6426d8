@@ -91,10 +91,8 @@ typedef struct {
  */
 uint8_t cart_probe(void);
 
-/**
- * @brief Get the description of the probed cartridge. Invalid before cart_probe.
- */
-const gb_cart_t* cart_get(void);
+/* Description of the probed cartridge, filled by cart_probe() */
+extern gb_cart_t gb_cart;
 
 /**
  * @brief Human readable name of the probed cartridge type.
@@ -106,11 +104,13 @@ const char* cart_type_name(void);
  */
 void cart_print_info(void);
 
-/* Map the parts of the cartridge into the virtual page.
- * Use the returned pointer to access the mapped region. */
-uint8_t* cart_rom_lo(void);   /* Cartridge 0x0000-0x3fff */
-uint8_t* cart_rom_hi(void);   /* Cartridge 0x4000-0x7fff */
-uint8_t* cart_ram(void);      /* Cartridge 0x8000-0xbfff */
+/* Virtual address the mapped cartridge region is accessible at */
+#define GB_CART_MEM ((uint8_t*) GB_VIRT_ADDR)
+
+/* Map a region of the cartridge at GB_CART_MEM */
+void cart_rom_lo(void);   /* Cartridge 0x0000-0x3fff */
+void cart_rom_hi(void);   /* Cartridge 0x4000-0x7fff */
+void cart_ram(void);      /* Cartridge 0x8000-0xbfff */
 
 /* Enable/disable the save RAM, MBC1 also needs mode 1 to switch RAM banks */
 void cart_ram_enable(void);
