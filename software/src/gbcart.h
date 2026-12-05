@@ -31,6 +31,50 @@
 /* Largest save RAM supported by the MBCs (16 banks of 8KB) */
 #define GB_RAM_BANKS_MAX 16
 
+/* Cartridge type codes, ROM header offset 0x147 */
+#define CART_TYPE_ROM_ONLY              0x00
+#define CART_TYPE_MBC1                  0x01
+#define CART_TYPE_MBC1_RAM              0x02
+#define CART_TYPE_MBC1_RAM_BATT         0x03
+#define CART_TYPE_MBC2                  0x05
+#define CART_TYPE_MBC2_BATT             0x06
+#define CART_TYPE_ROM_RAM               0x08
+#define CART_TYPE_ROM_RAM_BATT          0x09
+#define CART_TYPE_MBC3_TIMER_BATT       0x0f
+#define CART_TYPE_MBC3_TIMER_RAM_BATT   0x10
+#define CART_TYPE_MBC3                  0x11
+#define CART_TYPE_MBC3_RAM              0x12
+#define CART_TYPE_MBC3_RAM_BATT         0x13
+#define CART_TYPE_MBC5                  0x19
+#define CART_TYPE_MBC5_RAM              0x1a
+#define CART_TYPE_MBC5_RAM_BATT         0x1b
+#define CART_TYPE_MBC5_RUMBLE           0x1c
+#define CART_TYPE_MBC5_RUMBLE_RAM       0x1d
+#define CART_TYPE_MBC5_RUMBLE_RAM_BATT  0x1e
+
+/* Types using their own protocol, only named for the error message */
+#define CART_TYPE_MMM01                 0x0b
+#define CART_TYPE_MMM01_RAM             0x0c
+#define CART_TYPE_MMM01_RAM_BATT        0x0d
+#define CART_TYPE_MBC6                  0x20
+#define CART_TYPE_MBC7                  0x22
+#define CART_TYPE_CAMERA                0xfc
+#define CART_TYPE_TAMA5                 0xfd
+#define CART_TYPE_HUC3                  0xfe
+#define CART_TYPE_HUC1                  0xff
+
+/* Save RAM size codes, ROM header offset 0x149 */
+#define CART_RAM_SIZE_8KB               2
+#define CART_RAM_SIZE_32KB              3
+#define CART_RAM_SIZE_128KB             4
+#define CART_RAM_SIZE_64KB              5
+
+/* ROM size codes, ROM header offset 0x148 */
+#define CART_ROM_SIZE_1_1MB             0x52
+#define CART_ROM_SIZE_1_2MB             0x53
+#define CART_ROM_SIZE_1_5MB             0x54
+
+
 typedef struct {
     uint8_t  type;            /* Cartridge type byte, ROM offset 0x147 */
     uint8_t  mbc;             /* GB_MBC_x family */

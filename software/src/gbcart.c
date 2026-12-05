@@ -18,14 +18,36 @@
 #define REGION_RAM      2
 #define REGION_NONE     0xff
 
-/* Cartridge type codes, from the header */
-#define TYPE_MBC1_RAM_BATT          0x03
-#define TYPE_MBC2_RAM_BATT          0x06
-#define TYPE_ROM_RAM_BATT           0x09
-#define TYPE_MBC3_TIMER_RAM_BATT    0x10
-#define TYPE_MBC3_RAM_BATT          0x13
-#define TYPE_MBC5_RAM_BATT          0x1b
-#define TYPE_MBC5_RUMB_RAM_BATT     0x1e
+typedef struct {
+    uint8_t     code;   /* Cartridge type, header offset 0x147 */
+    uint8_t     mbc;    /* MBC family driving it */
+    const char* name;
+} gb_cart_type_t;
+
+/* Every cartridge type using one of the MBC families this program supports.
+ * The exotic ones (MMM01, MBC6, MBC7, HuC1, HuC3, TAMA5, Pocket Camera) are
+ * not listed: they use their own protocol and are rejected by cart_probe(). */
+static const gb_cart_type_t s_types[] = {
+    { CART_TYPE_ROM_ONLY,             GB_MBC_NONE, "ROM ONLY" },
+    { CART_TYPE_MBC1,                 GB_MBC_1,    "MBC1" },
+    { CART_TYPE_MBC1_RAM,             GB_MBC_1,    "MBC1+RAM" },
+    { CART_TYPE_MBC1_RAM_BATT,        GB_MBC_1,    "MBC1+RAM+BATTERY" },
+    { CART_TYPE_MBC2,                 GB_MBC_2,    "MBC2" },
+    { CART_TYPE_MBC2_BATT,            GB_MBC_2,    "MBC2+BATTERY" },
+    { CART_TYPE_ROM_RAM,              GB_MBC_NONE, "ROM+RAM" },
+    { CART_TYPE_ROM_RAM_BATT,         GB_MBC_NONE, "ROM+RAM+BATTERY" },
+    { CART_TYPE_MBC3_TIMER_BATT,      GB_MBC_3,    "MBC3+TIMER+BATTERY" },
+    { CART_TYPE_MBC3_TIMER_RAM_BATT,  GB_MBC_3,    "MBC3+TIMER+RAM+BATTERY" },
+    { CART_TYPE_MBC3,                 GB_MBC_3,    "MBC3" },
+    { CART_TYPE_MBC3_RAM,             GB_MBC_3,    "MBC3+RAM" },
+    { CART_TYPE_MBC3_RAM_BATT,        GB_MBC_3,    "MBC3+RAM+BATTERY" },
+    { CART_TYPE_MBC5,                 GB_MBC_5,    "MBC5" },
+    { CART_TYPE_MBC5_RAM,             GB_MBC_5,    "MBC5+RAM" },
+    { CART_TYPE_MBC5_RAM_BATT,        GB_MBC_5,    "MBC5+RAM+BATTERY" },
+    { CART_TYPE_MBC5_RUMBLE,          GB_MBC_5,    "MBC5+RUMBLE" },
+    { CART_TYPE_MBC5_RUMBLE_RAM,      GB_MBC_5,    "MBC5+RUMBLE+RAM" },
+    { CART_TYPE_MBC5_RUMBLE_RAM_BATT, GB_MBC_5,    "MBC5+RUMBLE+RAM+BATTERY" },
+};
 
 static gb_cart_t s_cart;
 static char      s_name[16];
@@ -188,11 +210,11 @@ void cart_ram_bank_select(uint8_t bank)
 static uint8_t ram_banks_from_size(uint8_t size)
 {
     switch (size) {
-    case 2:  return 1;   /* 8KB */
-    case 3:  return 4;   /* 32KB */
-    case 4:  return 16;  /* 128KB */
-    case 5:  return 8;   /* 64KB */
-    default: return 0;   /* No RAM */
+    case CART_RAM_SIZE_8KB:   return 1;
+    case CART_RAM_SIZE_32KB:  return 4;
+    case CART_RAM_SIZE_128KB: return 16;
+    case CART_RAM_SIZE_64KB:  return 8;
+    default:                  return 0;   /* No RAM */
     }
 }
 
@@ -207,10 +229,42 @@ static uint16_t rom_banks_from_size(uint8_t size)
     }
 
     switch (size) {
-    case 0x52: return 72;   /* 1.1MB */
-    case 0x53: return 80;   /* 1.2MB */
-    case 0x54: return 96;   /* 1.5MB */
-    default:   return 2;
+    case CART_ROM_SIZE_1_1MB: return 72;
+    case CART_ROM_SIZE_1_2MB: return 80;
+    case CART_ROM_SIZE_1_5MB: return 96;
+    default:                  return 2;
+    }
+}
+
+static const gb_cart_type_t* type_lookup(uint8_t code)
+{
+    uint8_t i;
+
+    for (i = 0; i < (uint8_t) (sizeof(s_types) / sizeof(s_types[0])); i++) {
+        if (s_types[i].code == code) {
+            return &s_types[i];
+        }
+    }
+
+    return 0;
+}
+
+/**
+ * @brief Name the cartridge types that are recognized but not supported.
+ */
+static const char* type_unsupported_name(uint8_t code)
+{
+    switch (code) {
+    case CART_TYPE_MMM01:
+    case CART_TYPE_MMM01_RAM:
+    case CART_TYPE_MMM01_RAM_BATT: return "MMM01";
+    case CART_TYPE_MBC6:           return "MBC6";
+    case CART_TYPE_MBC7:           return "MBC7";
+    case CART_TYPE_CAMERA:         return "POCKET CAMERA";
+    case CART_TYPE_TAMA5:          return "TAMA5";
+    case CART_TYPE_HUC3:           return "HuC3";
+    case CART_TYPE_HUC1:           return "HuC1";
+    default:    return 0;
     }
 }
 
@@ -221,26 +275,68 @@ const gb_cart_t* cart_get(void)
 
 const char* cart_type_name(void)
 {
-    switch (s_cart.type) {
-    case TYPE_MBC1_RAM_BATT:        return "MBC1+RAM+BATTERY";
-    case TYPE_MBC2_RAM_BATT:        return "MBC2+RAM+BATTERY";
-    case TYPE_ROM_RAM_BATT:         return "ROM+RAM+BATTERY";
-    case TYPE_MBC3_TIMER_RAM_BATT:  return "MBC3+TIMER+RAM+BATTERY";
-    case TYPE_MBC3_RAM_BATT:        return "MBC3+RAM+BATTERY";
-    case TYPE_MBC5_RAM_BATT:        return "MBC5+RAM+BATTERY";
-    case TYPE_MBC5_RUMB_RAM_BATT:   return "MBC5+RUMBLE+RAM+BATTERY";
-    default:                        return "UNSUPPORTED";
+    const gb_cart_type_t* type = type_lookup(s_cart.type);
+
+    if (type) {
+        return type->name;
+    }
+    return "UNSUPPORTED";
+}
+
+/**
+ * @brief Clamp the ROM bank count to what the mapper can actually address
+ */
+static void cart_rom_banks_clamp(void)
+{
+    switch (s_cart.mbc) {
+    case GB_MBC_2:
+        if (s_cart.rom_banks > 16) {
+            s_cart.rom_banks = 16;
+        }
+        break;
+    case GB_MBC_1:
+    case GB_MBC_3:
+        if (s_cart.rom_banks > 128) {
+            s_cart.rom_banks = 128;
+        }
+        break;
+    case GB_MBC_NONE:
+        if (s_cart.rom_banks > 2) {
+            s_cart.rom_banks = 2;
+        }
+        break;
+    default:
+        /* MBC5 addresses up to 512 banks, nothing to clamp */
+        break;
     }
 }
 
 uint8_t cart_probe(void)
 {
     uint8_t* p = cart_rom_lo();
-    uint8_t  i;
+    const gb_cart_type_t* type;
+    const char* unsupported;
+    uint8_t i;
+
+    s_cart.type = p[0x147];
+    type = type_lookup(s_cart.type);
+
+    if (type == 0) {
+        /* The cartridge may have been left in MBC1 banking mode 1 by another
+         * program (the adapter program itself used to do that): the low 16KB
+         * of the cartridge is then remapped to bank 0x20, 0x40 or 0x60 and
+         * the header we just read is not the real one. Force mode 0 and try
+         * again, once. */
+        cart_mbc1_mode0();
+        p = cart_rom_lo();
+        s_cart.type = p[0x147];
+        type = type_lookup(s_cart.type);
+    }
 
     /* Game name, 15 characters at offset 0x134, not necessarily NUL terminated */
+    p += 0x134;
     for (i = 0; i < 15; i++) {
-        uint8_t c = p[0x134 + i];
+        uint8_t c = *p++;
         if (c == 0) {
             break;
         }
@@ -251,47 +347,49 @@ uint8_t cart_probe(void)
     }
     s_name[i] = '\0';
 
-    s_cart.type = p[0x147];
     s_cart.cgb  = p[0x143];
     s_cart.ram_banks = 0;
     s_cart.ram_bank_size = GB_RAM_BANK_SIZE;
 
-    switch (s_cart.type) {
-    case TYPE_MBC1_RAM_BATT:
-        s_cart.mbc = GB_MBC_1;
-        s_cart.ram_banks = ram_banks_from_size(p[0x149]);
-        break;
-    case TYPE_ROM_RAM_BATT:
-        s_cart.mbc = GB_MBC_NONE;
-        s_cart.ram_banks = ram_banks_from_size(p[0x149]);
-        if (s_cart.ram_banks > 1) {
-            /* No MBC: the 8KB of RAM is always at cartridge 0xa000 */
-            s_cart.ram_banks = 1;
+    if (type == 0) {
+        unsupported = type_unsupported_name(s_cart.type);
+        printf("Unsupported cartridge type 0x%x", s_cart.type);
+        if (unsupported) {
+            printf(" (%s)", unsupported);
         }
-        break;
-    case TYPE_MBC3_TIMER_RAM_BATT:
-    case TYPE_MBC3_RAM_BATT:
-        s_cart.mbc = GB_MBC_3;
-        s_cart.ram_banks = ram_banks_from_size(p[0x149]);
-        if (s_cart.ram_banks > 4) {
-            /* MBC3 can only select 4 RAM banks */
-            s_cart.ram_banks = 4;
-        }
-        break;
-    case TYPE_MBC5_RAM_BATT:
-    case TYPE_MBC5_RUMB_RAM_BATT:
-        s_cart.mbc = GB_MBC_5;
-        s_cart.ram_banks = ram_banks_from_size(p[0x149]);
-        break;
-    case TYPE_MBC2_RAM_BATT:
-        s_cart.mbc = GB_MBC_2;
+        printf(", exiting...\n");
+        s_cart.mbc = GB_MBC_UNKNOWN;
+        return 1;
+    }
+
+    s_cart.mbc = type->mbc;
+
+    if (s_cart.mbc == GB_MBC_2) {
+        /* MBC2 has 512 bytes of 4-bit RAM built in the mapper itself */
         s_cart.ram_banks = 1;
         s_cart.ram_bank_size = GB_MBC2_RAM_SIZE;
-        break;
-    default:
-        s_cart.mbc = GB_MBC_UNKNOWN;
-        printf("Unsupported cartridge type 0x%x, exiting...\n", s_cart.type);
-        return 1;
+    } else {
+        s_cart.ram_banks = ram_banks_from_size(p[0x149]);
+        switch (s_cart.mbc) {
+        case GB_MBC_1:
+        case GB_MBC_3:
+            if (s_cart.ram_banks > 4) {
+                /* 2 bits of RAM bank, 32KB at most */
+                s_cart.ram_banks = 4;
+            }
+            break;
+        case GB_MBC_5:
+            if (s_cart.ram_banks > GB_RAM_BANKS_MAX) {
+                s_cart.ram_banks = GB_RAM_BANKS_MAX;
+            }
+            break;
+        default:
+            if (s_cart.ram_banks > 1) {
+                /* No MBC: the 8KB of RAM is always at cartridge 0xa000 */
+                s_cart.ram_banks = 1;
+            }
+            break;
+        }
     }
 
     s_cart.rom_banks = rom_banks_from_size(p[0x148]);
