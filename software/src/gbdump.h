@@ -15,3 +15,13 @@
  * @returns 0 on success, 1 on error.
  */
 uint8_t dump_ram(gb_sink_t* sink);
+
+/**
+ * @brief Dump the whole ROM of the probed cartridge to the given sink.
+ *
+ * Every 16KB bank is selected through the MBC before being sent, so this
+ * works for any cartridge size the MBC can address.
+ *
+ * @returns 0 on success, 1 on error.
+ */
+uint8_t dump_rom(gb_sink_t* sink);

@@ -89,6 +89,11 @@ void cart_ram_disable(void)
     cart_rom_lo()[0] = 0x00;
 }
 
+void cart_mbc1_bank_msb(uint8_t bits)
+{
+    cart_rom_hi()[0] = (uint8_t) (bits & 0x03);
+}
+
 void cart_mbc1_mode0(void)
 {
     /* Cartridge 0x6000-0x7fff: mode 0, ROM banking only */
@@ -279,6 +284,14 @@ uint8_t cart_probe(void)
     if (s_cart.mbc == GB_MBC_2 && s_cart.rom_banks > 16) {
         /* MBC2 addresses 16 ROM banks at most */
         s_cart.rom_banks = 16;
+    }
+    if ((s_cart.mbc == GB_MBC_1 || s_cart.mbc == GB_MBC_3) && s_cart.rom_banks > 128) {
+        /* 7 bits of ROM bank, up to 2MB */
+        s_cart.rom_banks = 128;
+    }
+    if (s_cart.mbc == GB_MBC_NONE && s_cart.rom_banks > 2) {
+        /* No banking, only the 32KB of the cartridge are reachable */
+        s_cart.rom_banks = 2;
     }
 
     return 0;

@@ -88,9 +88,80 @@ uint8_t dump_ram(gb_sink_t* sink)
         if (sink_write(sink, p, cart->ram_bank_size)) {
             return 1;
         }
+        if (!sink->serial) {
+            printf("Bank %u/%u\n", bank + 1, cart->ram_banks);
+        }
     }
 
     cart_ram_disable();
+
+    return 0;
+}
+
+uint8_t dump_rom(gb_sink_t* sink)
+{
+    const gb_cart_t* cart = cart_get();
+    uint32_t total;
+    uint16_t bank;
+    uint8_t* p;
+
+    total = (uint32_t) cart->rom_banks * GB_ROM_BANK_SIZE;
+
+    if (dump_handshake(sink, total)) {
+        return 1;
+    }
+
+    if (sink_set_raw(sink, 1)) {
+        return 1;
+    }
+
+    if (cart->mbc == GB_MBC_1) {
+        /* Mode 0 keeps ROM bank 0 at cartridge 0x0000-0x3fff and frees the
+         * 0x4000-0x5fff register for the ROM bank MSBs. */
+        cart_mbc1_mode0();
+    }
+
+    /* Bank 0 is always the one mapped at cartridge 0x0000-0x3fff, whatever
+     * the MBC, and cannot be selected at 0x4000-0x7fff on MBC1. */
+    p = cart_rom_lo();
+    if (sink_write(sink, p, GB_ROM_BANK_SIZE)) {
+        return 1;
+    }
+
+    for (bank = 1; bank < cart->rom_banks; bank++) {
+        uint8_t via_fixed_area = 0;
+
+        if (cart->mbc == GB_MBC_1 && (bank & 0x1f) == 0) {
+            /* Banks 0x20, 0x40 and 0x60 cannot be selected at 0x4000-0x7fff:
+             * MBC1 replaces a null 5-bit bank number by 1. They are only
+             * reachable through the fixed area, in banking mode 1. */
+            via_fixed_area = 1;
+            cart_mbc1_mode1();
+            cart_mbc1_bank_msb((uint8_t) (bank >> 5));
+            p = cart_rom_lo();
+        } else {
+            cart_rom_bank_select(bank);
+            p = cart_rom_hi();
+        }
+
+        if (sink_write(sink, p, GB_ROM_BANK_SIZE)) {
+            return 1;
+        }
+
+        if (via_fixed_area) {
+            /* Back to mode 0 for the following banks */
+            cart_mbc1_bank_msb(0);
+            cart_mbc1_mode0();
+        }
+
+        if (!sink->serial && ((bank & 15) == 0)) {
+            printf("Bank %u/%u\n", bank, cart->rom_banks);
+        }
+    }
+
+    if (!sink->serial) {
+        printf("Bank %u/%u\n", cart->rom_banks, cart->rom_banks);
+    }
 
     return 0;
 }

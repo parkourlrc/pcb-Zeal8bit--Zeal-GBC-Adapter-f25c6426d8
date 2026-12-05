@@ -50,7 +50,11 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    err = dump_ram(&sink);
+    if (s_args.cmd == GB_CMD_ROM) {
+        err = dump_rom(&sink);
+    } else {
+        err = dump_ram(&sink);
+    }
 
     sink_close(&sink);
 

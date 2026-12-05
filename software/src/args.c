@@ -46,6 +46,7 @@ void args_usage(void)
     printf("Usage: gbdump <command> [options]\n");
     printf("Commands:\n");
     printf("  info          Show the cartridge header\n");
+    printf("  rom           Dump the whole cartridge ROM\n");
     printf("  ram           Dump the save RAM\n");
     printf("Options:\n");
     printf("  -o <file>     Dump to a file\n");
@@ -97,6 +98,8 @@ uint8_t args_parse(gb_args_t* args, char* line)
 
         if (strcmp(tok, "info") == 0) {
             args->cmd = GB_CMD_INFO;
+        } else if (strcmp(tok, "rom") == 0) {
+            args->cmd = GB_CMD_ROM;
         } else if (strcmp(tok, "ram") == 0) {
             args->cmd = GB_CMD_RAM;
         } else {

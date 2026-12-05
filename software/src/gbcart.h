@@ -74,6 +74,10 @@ void cart_ram_disable(void);
 void cart_mbc1_mode0(void);
 void cart_mbc1_mode1(void);
 
+/* Write the 2 ROM bank MSBs of MBC1 (cartridge 0x4000-0x5fff). In banking
+ * mode 1, they also remap the fixed area 0x0000-0x3fff to bank bits << 5. */
+void cart_mbc1_bank_msb(uint8_t bits);
+
 /* Select the ROM bank presented at cartridge 0x4000-0x7fff.
  * Bank 0 must be read through cart_rom_lo() on every MBC. */
 void cart_rom_bank_select(uint16_t bank);
