@@ -14,13 +14,14 @@
 #include "gbcart.h"
 #include "gbsink.h"
 #include "gbdump.h"
+#include "gbrestore.h"
 
 static gb_args_t s_args;
+static gb_sink_t s_sink;
 
 int main(int argc, char** argv)
 {
-    gb_sink_t sink;
-    uint8_t   err;
+    uint8_t err;
 
     if (argc < 1 || argv[0] == 0 || argv[0][0] == '\0') {
         args_usage();
@@ -46,20 +47,26 @@ int main(int argc, char** argv)
         return 0;
     }
 
-    if (sink_open(&sink, s_args.out, s_args.dev)) {
+    if (s_args.cmd == GB_CMD_RESTORE) {
+        err = restore_ram(s_args.in, s_args.yes);
+        cart_quiesce();
+        return err;
+    }
+
+    if (sink_open(&s_sink, s_args.out, s_args.dev)) {
         return 1;
     }
 
     if (s_args.cmd == GB_CMD_ROM) {
-        err = dump_rom(&sink);
+        err = dump_rom(&s_sink);
     } else {
-        err = dump_ram(&sink);
+        err = dump_ram(&s_sink);
     }
 
-    sink_close(&sink);
+    sink_close(&s_sink);
 
-    /* Leave the cartridge with its save RAM disabled */
-    cart_ram_disable();
+    /* Leave the cartridge in a state where its header is readable again */
+    cart_quiesce();
 
     return err;
 }

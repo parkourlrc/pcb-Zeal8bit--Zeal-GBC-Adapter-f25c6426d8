@@ -74,6 +74,17 @@ void cart_ram_disable(void);
 void cart_mbc1_mode0(void);
 void cart_mbc1_mode1(void);
 
+/**
+ * @brief Put the mapper back in its power-on state.
+ *
+ * Disables the save RAM, selects the first ROM bank and, on MBC1, goes back
+ * to banking mode 0. Without it, an MBC1 cartridge would keep the low 16KB
+ * remapped to bank 0x20/0x40/0x60 (the RAM bank bits are the ROM bank MSBs in
+ * mode 1), and the next program reading the header at 0x0000 would get the
+ * wrong data.
+ */
+void cart_quiesce(void);
+
 /* Write the 2 ROM bank MSBs of MBC1 (cartridge 0x4000-0x5fff). In banking
  * mode 1, they also remap the fixed area 0x0000-0x3fff to bank bits << 5. */
 void cart_mbc1_bank_msb(uint8_t bits);

@@ -17,6 +17,7 @@ add_executable(gbdump
     src/gbcart.c
     src/gbsink.c
     src/gbdump.c
+    src/gbrestore.c
 )
 
 zos_add_outputs(gbdump)

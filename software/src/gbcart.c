@@ -106,6 +106,20 @@ void cart_mbc1_mode1(void)
     cart_rom_hi()[0x2000] = 1;
 }
 
+void cart_quiesce(void)
+{
+    uint8_t* p = cart_rom_lo();
+
+    /* Save RAM disabled, first ROM bank in the switchable area */
+    p[0] = 0x00;
+    p[0x2000] = 0x01;
+
+    /* RAM bank 0 / ROM bank MSBs cleared, then MBC1 back to mode 0 */
+    p = cart_rom_hi();
+    p[0] = 0x00;
+    p[0x2000] = 0x00;
+}
+
 void cart_rom_bank_select(uint16_t bank)
 {
     uint8_t* p;

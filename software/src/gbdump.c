@@ -13,6 +13,9 @@
 #include "gbsink.h"
 #include "gbdump.h"
 
+/* Static, as the Z80 stack accesses are slow */
+static uint8_t s_handshake_msg[5];
+
 /**
  * @brief Wait for the host to be ready and send it the total dump size.
  *
@@ -24,8 +27,7 @@
  */
 static uint8_t dump_handshake(gb_sink_t* sink, uint32_t total)
 {
-    uint8_t  cmd;
-    uint8_t  msg[5];
+    uint8_t cmd;
 
     if (!sink->serial) {
         return 0;
@@ -42,13 +44,13 @@ static uint8_t dump_handshake(gb_sink_t* sink, uint32_t total)
         }
     } while (cmd != '!');
 
-    msg[0] = '=';
-    msg[1] = (uint8_t) (total & 0xff);
-    msg[2] = (uint8_t) ((total >> 8) & 0xff);
-    msg[3] = (uint8_t) ((total >> 16) & 0xff);
-    msg[4] = (uint8_t) ((total >> 24) & 0xff);
+    s_handshake_msg[0] = '=';
+    s_handshake_msg[1] = (uint8_t) (total & 0xff);
+    s_handshake_msg[2] = (uint8_t) ((total >> 8) & 0xff);
+    s_handshake_msg[3] = (uint8_t) ((total >> 16) & 0xff);
+    s_handshake_msg[4] = (uint8_t) ((total >> 24) & 0xff);
 
-    return sink_write(sink, msg, 5);
+    return sink_write(sink, s_handshake_msg, 5);
 }
 
 uint8_t dump_ram(gb_sink_t* sink)

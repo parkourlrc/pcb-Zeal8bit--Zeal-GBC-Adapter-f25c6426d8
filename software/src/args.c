@@ -48,9 +48,11 @@ void args_usage(void)
     printf("  info          Show the cartridge header\n");
     printf("  rom           Dump the whole cartridge ROM\n");
     printf("  ram           Dump the save RAM\n");
+    printf("  restore       Write a save file back to the cartridge\n");
     printf("Options:\n");
     printf("  -o <file>     Dump to a file\n");
     printf("  -d <device>   Dump to a serial device, e.g. #SER0\n");
+    printf("  -i <file>     Save file to restore\n");
     printf("  -y            Do not ask for confirmation\n");
 }
 
@@ -78,6 +80,11 @@ uint8_t args_parse(gb_args_t* args, char* line)
                 if (args->dev == 0) {
                     return 1;
                 }
+            } else if (strcmp(tok, "-i") == 0) {
+                args->in = next_token(&cursor);
+                if (args->in == 0) {
+                    return 1;
+                }
             } else if (strcmp(tok, "-y") == 0) {
                 args->yes = 1;
             } else if (strcmp(tok, "-h") == 0 || strcmp(tok, "--help") == 0) {
@@ -102,6 +109,8 @@ uint8_t args_parse(gb_args_t* args, char* line)
             args->cmd = GB_CMD_ROM;
         } else if (strcmp(tok, "ram") == 0) {
             args->cmd = GB_CMD_RAM;
+        } else if (strcmp(tok, "restore") == 0) {
+            args->cmd = GB_CMD_RESTORE;
         } else {
             printf("Unknown command %s\n", tok);
             return 1;
@@ -120,7 +129,22 @@ uint8_t args_parse(gb_args_t* args, char* line)
         }
         break;
 
+    case GB_CMD_RESTORE:
+        if (args->in == 0) {
+            printf("Give the save file to restore with -i <file>\n");
+            return 1;
+        }
+        if (args->out || args->dev) {
+            printf("The restore command only takes -i <file>\n");
+            return 1;
+        }
+        break;
+
     default:
+        if (args->in) {
+            printf("-i is only used by the restore command\n");
+            return 1;
+        }
         if ((args->out == 0) == (args->dev == 0)) {
             printf("Give either -o <file> or -d <device>\n");
             return 1;
