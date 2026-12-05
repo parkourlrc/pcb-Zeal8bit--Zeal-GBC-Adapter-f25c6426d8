@@ -19,9 +19,19 @@ typedef struct {
 } gb_sink_t;
 
 /**
- * @brief Open the serial device to dump the cartridge to.
+ * @brief Open the destination given on the command line.
  *
  * @returns 0 on success, 1 on error (an error message is printed).
+ */
+uint8_t sink_open(gb_sink_t* sink, const char* file, const char* device);
+
+/**
+ * @brief Open a file for writing, truncating it if it exists.
+ */
+uint8_t sink_open_file(gb_sink_t* sink, const char* path);
+
+/**
+ * @brief Open a serial device to dump the cartridge to.
  */
 uint8_t sink_open_serial(gb_sink_t* sink, const char* path);
 

@@ -10,17 +10,31 @@
 #include "zos_sys.h"
 #include "zos_vfs.h"
 
+#include "args.h"
 #include "gbcart.h"
 #include "gbsink.h"
 #include "gbdump.h"
+
+static gb_args_t s_args;
 
 int main(int argc, char** argv)
 {
     gb_sink_t sink;
     uint8_t   err;
 
-    (void) argc;
-    (void) argv;
+    if (argc < 1 || argv[0] == 0 || argv[0][0] == '\0') {
+        args_usage();
+        return 1;
+    }
+
+    err = args_parse(&s_args, argv[0]);
+    if (err == 2) {
+        return 0;
+    }
+    if (err) {
+        args_usage();
+        return 1;
+    }
 
     if (cart_probe()) {
         return 1;
@@ -28,7 +42,11 @@ int main(int argc, char** argv)
 
     cart_print_info();
 
-    if (sink_open_serial(&sink, "#SER0")) {
+    if (s_args.cmd == GB_CMD_INFO) {
+        return 0;
+    }
+
+    if (sink_open(&sink, s_args.out, s_args.dev)) {
         return 1;
     }
 

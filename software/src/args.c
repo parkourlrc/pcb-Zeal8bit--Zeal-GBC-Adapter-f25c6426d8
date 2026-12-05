@@ -1,0 +1,129 @@
+/* SPDX-FileCopyrightText: 2023-2026 Zeal 8-bit Computer <contact@zeal8bit.com>
+ *
+ * SPDX-License-Identifier: CC0-1.0
+ */
+
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "args.h"
+
+/**
+ * @brief Isolate the next token of a space separated string, in place.
+ *
+ * @returns The token, or NULL if there is none left.
+ */
+static char* next_token(char** cursor)
+{
+    char* str = *cursor;
+    char* start;
+
+    while (*str == ' ') {
+        str++;
+    }
+
+    if (*str == '\0') {
+        *cursor = str;
+        return 0;
+    }
+
+    start = str;
+    while (*str != '\0' && *str != ' ') {
+        str++;
+    }
+    if (*str != '\0') {
+        *str = '\0';
+        str++;
+    }
+
+    *cursor = str;
+    return start;
+}
+
+void args_usage(void)
+{
+    printf("Usage: gbdump <command> [options]\n");
+    printf("Commands:\n");
+    printf("  info          Show the cartridge header\n");
+    printf("  ram           Dump the save RAM\n");
+    printf("Options:\n");
+    printf("  -o <file>     Dump to a file\n");
+    printf("  -d <device>   Dump to a serial device, e.g. #SER0\n");
+    printf("  -y            Do not ask for confirmation\n");
+}
+
+uint8_t args_parse(gb_args_t* args, char* line)
+{
+    char*   cursor = line;
+    char*   tok;
+    uint8_t has_cmd = 0;
+
+    args->out = 0;
+    args->dev = 0;
+    args->in  = 0;
+    args->cmd = GB_CMD_INFO;
+    args->yes = 0;
+
+    while ((tok = next_token(&cursor)) != 0) {
+        if (tok[0] == '-') {
+            if (strcmp(tok, "-o") == 0) {
+                args->out = next_token(&cursor);
+                if (args->out == 0) {
+                    return 1;
+                }
+            } else if (strcmp(tok, "-d") == 0) {
+                args->dev = next_token(&cursor);
+                if (args->dev == 0) {
+                    return 1;
+                }
+            } else if (strcmp(tok, "-y") == 0) {
+                args->yes = 1;
+            } else if (strcmp(tok, "-h") == 0 || strcmp(tok, "--help") == 0) {
+                args_usage();
+                return 2;
+            } else {
+                printf("Unknown option %s\n", tok);
+                return 1;
+            }
+            continue;
+        }
+
+        if (has_cmd) {
+            printf("Unexpected argument %s\n", tok);
+            return 1;
+        }
+        has_cmd = 1;
+
+        if (strcmp(tok, "info") == 0) {
+            args->cmd = GB_CMD_INFO;
+        } else if (strcmp(tok, "ram") == 0) {
+            args->cmd = GB_CMD_RAM;
+        } else {
+            printf("Unknown command %s\n", tok);
+            return 1;
+        }
+    }
+
+    if (!has_cmd) {
+        return 1;
+    }
+
+    switch (args->cmd) {
+    case GB_CMD_INFO:
+        if (args->out || args->dev || args->in) {
+            printf("The info command takes no option\n");
+            return 1;
+        }
+        break;
+
+    default:
+        if ((args->out == 0) == (args->dev == 0)) {
+            printf("Give either -o <file> or -d <device>\n");
+            return 1;
+        }
+        break;
+    }
+
+    return 0;
+}

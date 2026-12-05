@@ -13,6 +13,28 @@
 
 #include "gbsink.h"
 
+uint8_t sink_open(gb_sink_t* sink, const char* file, const char* device)
+{
+    if (file) {
+        return sink_open_file(sink, file);
+    }
+    return sink_open_serial(sink, device);
+}
+
+uint8_t sink_open_file(gb_sink_t* sink, const char* path)
+{
+    sink->serial = 0;
+    sink->attr = 0;
+    sink->dev = open(path, O_WRONLY | O_CREAT | O_TRUNC);
+
+    if (sink->dev < 0) {
+        printf("Cannot open %s for writing\n", path);
+        return 1;
+    }
+
+    return 0;
+}
+
 uint8_t sink_open_serial(gb_sink_t* sink, const char* path)
 {
     zos_err_t err;
@@ -75,8 +97,6 @@ uint8_t sink_set_raw(gb_sink_t* sink, uint8_t enable)
     attr = sink->attr;
     if (enable) {
         attr |= SERIAL_ATTR_MODE_RAW;
-    } else {
-        attr = sink->attr;
     }
 
     if (ioctl(sink->dev, SERIAL_CMD_SET_ATTR, (void*) &attr) != ERR_SUCCESS) {

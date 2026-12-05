@@ -13,6 +13,7 @@ project(gbdump C)
 # to leave the 0x8000 page free for the cartridge mapping.
 add_executable(gbdump
     src/main.c
+    src/args.c
     src/gbcart.c
     src/gbsink.c
     src/gbdump.c
