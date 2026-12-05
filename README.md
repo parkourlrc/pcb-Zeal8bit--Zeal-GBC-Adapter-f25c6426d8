@@ -10,7 +10,7 @@ The goal of this project is to create an adapter for connecting any Gameboy or G
 
 This repository includes:
 
-* An example program, written in C, to communicate with the adapter. It will read RAM banks from the cartridge and send them through UART. This has been tested with MBC1 and MBC5 cartridges.
+* A program, written in C, to communicate with the adapter. It can dump the whole ROM or the save RAM of the cartridge to a file on the Zeal 8-bit Computer or over the UART, and write a save file back to the cartridge. MBC1, MBC2, MBC3 and MBC5 cartridges are supported.
 * A Python script to run on a host that will receive the data from UART and save them inside a file
 * The source code to flash to the PLD (GAL16V8)
 * A Kicad (v6) project for the schematics and PCB board
@@ -19,76 +19,101 @@ This repository includes:
 
 ### Requirements
 
-To compile this example you will need:
+To build the program you will need:
 
-* python3
-  * pyserial package (`pip3 install pyserial`)
-* bash
-* git (to clone this repo)
-* make
-* Zeal 8-bit OS source code. Only the `kernel_headers` directory is required, check this repository.
-z88dk v2.2 (or later). Only its assembler, z80asm, is strictly required. The latest version of z80asm must be used as earlier versions don't have support for `MACRO`.
-To install z88dk, please check out their GitHub project.
+* Either the [Zeal dev environment](https://github.com/Zeal8bit/Zeal-dev-environment) (`zde`), which provides the toolchain, or SDCC 4.2+ and CMake 3.16+ with the [Zeal 8-bit OS](https://github.com/Zeal8bit/Zeal-8-bit-OS) source code, which provides the CMake helpers, the headers and the C runtime.
+* python3 and its `pyserial` package (`pip3 install pyserial`) if you dump the cartridge over the UART instead of to a file.
 
 ### Build
 
-To build the program, define the path to Zeal 8-bit OS, this will let us find the header files used to assemble the example:
+The project now uses CMake. With the Zeal dev environment, simply run, from the `software/` directory:
 
 ```
-export ZOS_PATH=/your/path/to/Zeal8bitOS
+zde cmake
 ```
 
-Then simply use the command:
+Without it, point `ZOS_PATH` to the Zeal 8-bit OS source code and use CMake directly:
 
 ```
-cd software
-make
+export ZOS_PATH=/your/path/to/Zeal-8-bit-OS
+cmake -B build
+cmake --build build
 ```
 
-After compiling, the folder `bin/` in `software/` should contain the binary `dump.bin`. This file can be then loaded to Zeal 8-bit OS through UART thanks to the `load` command.
+The build directory then contains `gbdump.bin`, which can be transferred to the SD/TF card with the [Zeal Disk Tool](https://github.com/Zeal8bit/ZealDiskTool) and run from Zeal 8-bit OS.
 
-The binary can also be embedded within the romdisk that will contain both the OS and a read-only file system. For example:
-
-```
-cd $ZOS_PATH
-export EXTRA_ROMDISK_FILES="/path/to/this/repo/software/bin/dump.bin"
-make
-```
-
-More info about compiling [Zeal 8-bit OS here](https://github.com/Zeal8bit/Zeal-8-bit-OS#getting-started).
-
-The resulting ROM image can then be provided to an emulator or directly flashed to the computer's ROM that will use it.
+The kernel loads the program at `0x4000` and gives it 3 pages, the third one being the stack. The page at `0x8000` is left free for the cartridge mapping, so **the program must stay under 16KB**, otherwise its data would end up in the page that is remapped to the cartridge.
 
 ### Usage
 
-* On the Zeal 8-bit Computer, execute the dump program from the command line:
+The program takes a command, and options:
 
-    ```
-    A:/> ./dump.bin
-    ```
-    The program should detect the cartridge name, the RAM banks count and their size. The output should look like:
-    ```
-    POKEMON BLUE
-    Cartridge type: 0x3
-    Cartridge RAM size: 32 KB
-    Ready to send, start the dump script on the host computer
-    ```
+```
+gbdump info                        show the cartridge header
+gbdump rom -o <file>               dump the whole ROM to a file
+gbdump ram -o <file>               dump the save RAM (SRAM) to a file
+gbdump rom -d <device>             dump the ROM over a serial device
+gbdump ram -d <device>             dump the save RAM over a serial device
+gbdump restore -i <file> [-y]      write a save file back to the cartridge
+```
 
-* **Close the serial monitor on the host computer!** Else, the python script below will not be able to receive characters from the UART.
+Examples:
 
-* On the host, execute the python script, you can use `-h` to have more info about the parameters. For example, to save the file as `PKM.sav` from UART node `/dev/ttyUSB0` with a baudrate of 57600, the following command can be used:
+```
+A:/> gbdump info
+POKEMON RED
+Type: 0x13 MBC3+RAM+BATTERY
+ROM: 512 KB, 32 banks
+RAM: 32 KB, 4 banks
 
-    ```
-    python3 dump.py -o PKM.sav -d /dev/ttyUSB0 -b57600 -v
-    ```
+A:/> gbdump ram -o A:/POKEMON.sav
+...
+A:/> gbdump rom -o A:/POKEMON.gb
+...
+A:/> gbdump restore -i A:/POKEMON.sav
+Restoring 32 KB of save RAM from A:/POKEMON.sav
+All the save data will be overwritten, continue? [y/N] y
+Bank 1/4 written
+...
+Save restored and verified
+```
 
-    The output should look like this:
+`restore` refuses to write anything if the file size does not match the save RAM size declared in the cartridge header, and compares the cartridge RAM with the file once written.
 
-    ```
-    Connecting to /dev/ttyUSB0 with baudrate 57600
-    Dumping 4 banks of 8192 bytes, 32768 bytes in total...
-    PKM.sav successfully dumped
-    ```
+### Supported cartridges
+
+| Mapper | Supported | Notes |
+| --- | --- | --- |
+| No MBC (ROM only, ROM+RAM) | ✅ | |
+| MBC1 | ✅ | 2MB and 1.1/1.2/1.5MB ROM sizes included |
+| MBC2 | ✅ | 512 bytes of 4-bit save RAM |
+| MBC3 | ✅ | RTC registers are not exposed |
+| MBC5 | ✅ | Rumble not driven |
+| MMM01, MBC6, MBC7, HuC1, HuC3, TAMA5, Pocket Camera | ❌ | Own protocol, reported as unsupported |
+
+ROM dumps are limited to what the mapper can address: 2MB for MBC1 and MBC3, 256KB for MBC2 and 8MB for MBC5.
+
+#### Dumping over the UART
+
+With `-d`, the whole dump goes through the given serial device. The device name is the Zeal 8-bit OS driver name, e.g. `#SER0`:
+
+> Close the serial monitor on the host computer before starting the script, else it will steal the characters.
+
+Then, on the host:
+
+```
+python3 dump.py -o PKM.sav -d /dev/ttyUSB0 -b57600 -v
+```
+
+The script sends a `!` character, the computer answers with a `=` character followed by the total number of bytes to receive (32-bit little endian), then the raw data follows. The output looks like:
+
+```
+Connecting to /dev/ttyUSB0 with baudrate 57600
+Receiving 32768 bytes...
+PKM.sav successfully dumped
+```
+
+Note that a full 8MB ROM takes about 25 minutes at 57600 baud, dumping to a file is much faster.
 
 ## Troubleshooting
 
